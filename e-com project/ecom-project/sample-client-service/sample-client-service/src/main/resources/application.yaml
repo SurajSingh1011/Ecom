@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: sample-client-service
+
+  config:
+    import: optional:configserver:lb://config-server
+
+  cloud:
+    config:
+      discovery:
+        enabled: true
+        service-id: config-server
+      retry:
+        max-attempts: 6
+        initial-interval: 2000
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka
+  instance:
+    prefer-ip-address: true
+
+server:
+  port: 8081
+
+

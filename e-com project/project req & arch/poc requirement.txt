@@ -1,0 +1,182 @@
+PHASE 1: User Identity & Access
+
+Customer
+   |
+   |--- Request Access ------------------------>
+   |
+Platform
+   |
+   |--- Verify Identity ----------------------->
+   |
+Identity System
+   |
+   |--- Identity Confirmed ------------------->
+   |
+Platform
+   |
+   |--- Access Granted ------------------------>
+
+✔️ User is now recognized
+✔️ New users are auto-registered if needed
+✔️ Returning users are recognized immediately
+
+PHASE 2: Product Browsing
+
+Customer
+   |
+   |--- Browse Products ----------------------->
+   |
+Platform
+   |
+   |--- Fetch Product Information ------------>
+   |
+Product System
+   |
+   |--- Product Data Returned ---------------->
+   |
+Platform
+   |
+   |--- Show Products ------------------------->
+
+✔️ Fast response
+✔️ No delay to customer
+✔️ Platform handles high traffic smoothly
+
+PHASE 3: Order Placement (Customer-Visible)
+
+Customer
+   |
+   |--- Place Order --------------------------->
+   |
+Platform
+   |
+   |--- Validate Customer --------------------->
+   |--- Validate Products --------------------->
+   |
+Order Processing
+   |
+   |--- Order Recorded ------------------------>
+   |
+Platform
+   |
+   |--- Order Confirmed ----------------------->
+
+✔️ Customer immediately sees “Order Successful”
+✔️ This step is fast and reliable
+✔️ Customer experience ends here (for now)
+
+PHASE 3.1: ORDER STATUS LIFECYCLE
+
+CREATED
+   ↓
+CONFIRMED
+   ↓
+INVOICE_READY
+   ↓
+COMPLETED
+
+Operations teams can track progress
+
+Customers can see meaningful status
+
+Background work becomes transparent
+
+PHASE 4: Background Order Handling (Invisible to Customer)
+
+Order Processing
+   |
+   |--- Notify Product System ---------------->
+   |
+Product System
+   |
+   |--- Update Inventory --------------------->
+
+
+✔️ Inventory updates happen safely
+✔️ Even if slow, customer is unaffected
+✔️ System recovers automatically if delayed
+
+PHASE 4.1: FAILURE HANDLING (CRITICAL)
+
+If any background step fails:
+The order remains valid
+The failure is recorded
+The system retries automatically
+Operations teams are notified
+
+PHASE 5: Invoice Generation (New Requirement)
+
+Order Processing
+   |
+   |--- Trigger Invoice Creation ------------->
+   |
+Invoice System
+   |
+   |--- Generate Invoice --------------------->
+   |
+   |--- Store Invoice Securely --------------->
+   |
+Secure Storage
+
+✔️ Invoice is official & immutable
+✔️ Stored separately from the platform
+✔️ Storage grows without affecting performance
+
+PHASE 6: Invoice Access (Later)
+
+Customer
+   |
+   |--- View / Download Invoice --------------->
+   |
+Platform
+   |
+   |--- Retrieve Invoice --------------------->
+   |
+Secure Storage
+   |
+   |--- Invoice Returned --------------------->
+
+
+✔️ Customer can access invoice anytime
+✔️ No regeneration required
+✔️ Fully compliant & auditable
+
+PHASE 7: Monitoring & Visibility (Always On)
+
+All Actions
+   |
+   |--- Activity Observed --------------------->
+   |
+Monitoring
+
+✔️ Business can track flows
+✔️ Issues can be traced end-to-end
+✔️ Performance bottlenecks are visible
+
+Operations Teams Can:
+
+View order lifecycle status
+Check invoice availability
+See background processing progress
+Identify delayed or failed steps
+
+Why this is enterprise-level
+Faster issue resolution
+Better customer support
+Lower operational risk
+
+
+
+High-Level Interaction Flow (Mapped to Architecture):
+
+Client
+  ↓
+Entry & Control Layer
+  ↓
+Core Business Capabilities
+  ↓
+Background Processing
+  ↓
+Storage / Invoice Storage
+  ↓
+Observability (parallel)

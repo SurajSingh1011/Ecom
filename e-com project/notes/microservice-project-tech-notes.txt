@@ -1,0 +1,759 @@
+A Config Server is a central place where all application settings live.
+
+Instead of:
+Every service having its own application.yml
+Repeating DB URLs, ports, flags
+Rebuilding services for config changes
+
+We say:
+“All services, come here and fetch your configuration.”
+
+If config is not centralized:
+Every service is tightly coupled to its config
+Environment management becomes painful
+You violate 12-factor app principles
+
+Every service:
+Knows where config server is
+Asks for its config at startup
+Starts only after config is received
+
+It DOES
+Serve configuration files
+Separate config per service
+Separate config per environment (dev, test, prod)
+Act as single source of truth
+
+❌ It DOES NOT
+Store business data
+Authenticate users
+Route traffic
+Contain any business logic
+
+Dependecy:
+Spring Cloud Config Server
+
+By adding Config Server, Spring Boot now knows how to:
+Read config files from an external source
+Expose them via HTTP
+Serve different configs per service & environment
+
+Without this dependency:
+It’s just a normal Spring Boot app
+
+Inside the main application class:
+@EnableConfigServer
+
+“This application is now a Config Server.
+Treat it as a central configuration provider.”
+
+Yes — Config Server also needs configuration, but only for itself.
+
+Add below in .yml file
+
+spring:
+  cloud:
+    config:
+      import-check:
+        enabled: false
+		
+This tell that server-config application doesn't need any external configuration to run instead use provided in the property file of application.
+Without this application fails to start.
+
+In config-client, we need to add bootstrap.yml file to tell application that before start it needs to take properties from external config, bootstrap loads first.		(for earlier version not needed now, application.yml file is enough)
+
+Add basic things in application.yml file of application, In case of config server failure application stills loads from internal .yml file, It acts as a fallback mechnasim one.
+
+
+Service Registry (Eureka Server):
+Because once services start growing, hard-coding URLs becomes a dead end.
+A Service Registry is what allows microservices to find each other dynamically.
+
+Eureka is a phonebook for services.
+Each service:
+Registers itself
+Periodically says “I’m alive”
+Other services look it up by name
+
+API Gateway :
+Create a single entry point for the system and prepare the ground for:
+Routing
+Security
+Rate limiting
+Circuit breakers
+Observability
+
+In real systems:
+Clients should never know internal services
+All traffic must pass through one controlled door
+That door is the API Gateway.
+
+In .yml file
+discovery.locator.enabled=true
+➡️ Gateway automatically creates routes for all Eureka services
+eg.,/sample-client-service/** → SAMPLE-CLIENT-SERVICE
+
+Distributed Tracing:
+
+A Correlation ID is just a unique string (UUID) that represents one request.
+
+Why API Gateway is the RIGHT place
+Because:
+Every external request must pass through Gateway
+Gateway is the first technical touchpoint
+If Gateway generates the ID, all downstream services inherit it
+📌 If you generate IDs in services, you lose cross-service traceability.
+
+Explanation for Global Filter we add to Api Gateway to generate CorrelationID.
+GlobalFilter →
+👉 “Run this logic for every request coming to API Gateway”
+Ordered →
+👉 “Decide when this filter runs compared to others”
+
+ServerWebExchange:
+Think of it as a wrapper object containing:
+Request
+Response
+Headers
+Path
+Attributes
+📌 In Servlet world → HttpServletRequest
+📌 In Gateway (reactive) → ServerWebExchange
+
+exchange.mutate()
+❗ Gateway requests are immutable
+You cannot modify headers directly.
+
+So we:
+Clone the request
+Add a header
+Build a new exchange
+
+chain.filter(...)
+Meaning:
+“I’m done. Please continue processing the request.”
+If you don’t call this:
+Request stops
+Client gets no response
+
+doOnSuccess(...)
+This runs:
+After downstream service responds
+Good place to log response completion
+
+Why Mono used in api gateway global filter.
+Because Spring Cloud Gateway is fully reactive and non-blocking, and Mono represents an asynchronous, non-blocking computation that produces at most one result.
+
+Think of Mono as:
+“A promise that something will happen later, and it will produce zero or one result.”
+
+Examples:
+an HTTP response
+a completion signal
+an error
+
+Gateway must say:
+“Here is the asynchronous pipeline. Continue when it completes.”
+That pipeline is represented by Mono.
+
+Without Mono gateway works as blocking and will create each thread for each request will affect system. With Mono threads are reusbale, non-blocking, And why not flux, coz each request has no or 1 response so mono not flux. Gateway is reactive where request processing is asynchronous  and hence mono is used for non-blocking.
+
+** Now how to use correlationID for request throughout modules it passed by. (Pass correlationID to services)
+Update filter we added in api-gateway
+
+In Spring MVC (blocking):
+One request = one thread
+MDC works automatically
+
+In Spring Cloud Gateway / WebFlux (reactive):
+Threads change
+MDC does NOT work automatically ❌
+We must bridge Reactor Context → MDC\
+
+contextWrite(...)
+.contextWrite(ctx -> ctx.put("correlationId", finalCorrelationId))
+
+This puts correlationId into Reactor Context
+Reactor Context = reactive equivalent of ThreadLocal
+
+doOnEach(...)
+MDC.put("correlationId", finalCorrelationId);
+
+This bridges:
+Reactor Context → MDC (Mapped Diagnostic Context)
+
+So logging frameworks can see it.
+
+doFinally(...)
+MDC.clear();
+
+This is VERY important:
+Prevents correlationId leaking to other requests
+Prevents incorrect log correlation
+
+In reactive -> a Publisher sends signals to a Subscriber.
+| Signal        | Meaning               |
+| ------------- | --------------------- |
+| `onSubscribe` | Subscription started  |
+| `onNext`      | A value was emitted   |
+| `onComplete`  | Successfully finished |
+| `onError`     | Failed with error     |
+
+Because in reactive systems:
+Logging can happen on different threads
+MDC must be present whenever a log happens
+
+Logs can occur:
+during data emission (onNext)
+during completion (onComplete)
+
+So we ensure MDC is set for:
+data phase
+completion phase
+
+
+**  Propagate Correlation ID into downstream services(every service log also shows the same ID - accept from previous sevice and print and use it.)
+Add a filter in service module.
+Why Filter?	
+Runs before controller
+Runs after controller
+Perfect lifecycle for MDC
+
+🔹 Why HttpServletRequest?
+Spring MVC is Servlet-based
+Headers are read from request
+
+** Distributed tracing (Micrometer + OpenTelemetry)
+
+Correlation IDs help humans read logs.
+Distributed tracing helps systems understand request flow automatically.
+
+What distributed tracing adds (Micrometer + OTel):
+Trace ID (entire request)
+Span IDs (each hop)
+Automatic timing
+Dependency visualization
+UI-based analysis
+
+What we are NOT using
+Spring Cloud Sleuth → deprecated
+Zipkin-only APIs → legacy
+
+What we ARE using
+Micrometer Tracing → Spring’s current standard
+OpenTelemetry (OTel) → industry standard
+
+Works with:
+Zipkin
+Tempo
+Jaeger
+NewRelic, Datadog, etc.
+
+Micrometer + OpenTelemetry create and propagate traces.
+Zipkin is only a storage + visualization tool to SEE those traces.
+
+Dependecy:
+micrometer-tracing-bridge-otel → tracing API
+opentelemetry-exporter-zipkin → send traces to Zipkin
+actuator → metrics + tracing lifecycle
+
+add dependency + properties in properties to create trace id and span in zipkin.
+after adding these zipkin will automatically take traceid and spanid and show requests.
+If we wanna print that in logs of application we just need to add that in logback file coz MDC is already reading it.
+We can see both correlationId and tracedId side by side after doing above steps to track request to logs + zipkin both.
+
+Security : 
+JWT
+A digitally signed token that proves who the user is and what they are allowed to do — without storing session state.
+
+Why JWT ? Because in microservices:
+You cannot store session in one service
+Requests hop across services
+You need a self-verifiable identity
+
+JWT solves this by:
+Carrying identity inside the token
+Being verifiable by any service (or gateway)
+
+JWT -> HEADER.PAYLOAD.SIGNATURE
+JWT Header (HOW it is signed) - > which algorithm
+JWT Payload (WHO the user is)
+JWT Signature ->
+With RS256:
+Token is signed using a PRIVATE key
+Token is verified using a PUBLIC key
+
+HS256 (shared secret)
+Same secret signs and verifies
+If leaked → full compromise
+Hard to rotate safely
+
+✅ RS256 (asymmetric)
+Private key stays ONLY in Auth service
+Gateway has only public key
+Even if Gateway is compromised → cannot mint tokens
+
+🔥 This is why:
+OAuth2
+SSO
+Enterprises
+use RS256.
+
+we will use PEM (Privacy-Enhanced Mail)
+A text-based file format used to store cryptographic material
+like keys and certificates in a readable (but encoded) form.
+
+Auth Service will be able to:
+Read private_key.pem
+Convert it into a PrivateKey object
+Use it to sign JWT tokens (RS256)
+
+PEM files are Base64 wrapped
+Java expects PKCS#8 format, not raw PEM
+
+RSA Private Key Loading – Flow Diagram (Auth Service):
+┌─────────────────────────────────────┐
+│ Auth Service starts                 │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│ RsaKeyLoader.loadPrivateKey()        │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│ Load PEM file from classpath         │
+│ (resources/keys/private_key.pem)    │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│ Read file as String                 │
+│ -----BEGIN PRIVATE KEY-----         │
+│ Base64 content                      │
+│ -----END PRIVATE KEY-----           │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│ Remove PEM headers & whitespace     │
+│ (keep only Base64 data)             │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│ Base64 decode                        │
+│ String → byte[]                     │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│ Create PKCS8EncodedKeySpec          │
+│ (Java-compatible key format)        │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│ KeyFactory.getInstance("RSA")       │
+│ (Load RSA crypto provider)          │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│ Generate PrivateKey object          │
+│ keyFactory.generatePrivate(...)     │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│ PrivateKey used to SIGN JWT tokens  │
+│ (RS256 algorithm)                   │
+└─────────────────────────────────────┘
+ In short:
+LOAD → read PEM file
+CLEAN → remove headers
+DECODE → Base64 → bytes
+CONVERT → KeySpec → PrivateKey
+SIGN → JWT
+
+
+Auth Service issues JWT → API Gateway validates it → Services trust the Gateway
+
+Who does what (crystal clear)
+🔹 Auth Service
+Has PRIVATE KEY
+Generates JWT (RS256)
+Exposes /auth/login (public)
+👉 It creates identity
+
+🔹 API Gateway
+Has PUBLIC KEY
+Validates JWT
+Blocks unauthenticated traffic
+Allows /auth/** without token
+👉 It enforces security
+
+@EnableWebFluxSecurity
+Enables Spring Security for WebFlux
+NOT Spring MVC security
+Required because Spring Cloud Gateway is reactive
+❌ Using @EnableWebSecurity here would be WRONG
+✅ @EnableWebFluxSecurity is correct
+
+| MVC                   | WebFlux                  |
+| --------------------- | ------------------------ |
+| `HttpSecurity`        | `ServerHttpSecurity`     |
+| `SecurityFilterChain` | `SecurityWebFilterChain` |
+| Servlet filters       | Reactive web filters     |
+
+JWT Validation Step :
+.oauth2ResourceServer(oauth2 ->
+    oauth2.jwt()
+);
+
+What this tells Spring Security
+“This Gateway is a Resource Server that validates JWT tokens.”
+This means:
+Gateway does NOT generate tokens
+Gateway does NOT store sessions
+Gateway ONLY validates tokens
+
+public key is mentioned in config-repo of api-gateway to validate token.
+
+**   User Context Propagation (Gateway → Services)
+Once a user is authenticated, how does a downstream service know who the user is?
+
+Check Code to understand :
+Extend your class to GlobalFilter:
+GlobalFilter
+Runs for every request passing through the Gateway
+Runs before routing to backend services
+
+Ideal for:
+logging
+tracing
+security context propagation
+
+| Term                 | Meaning                                    |
+| -------------------- | ------------------------------------------ |
+| `ServerWebExchange`  | Represents the **HTTP request + response** |
+| `GatewayFilterChain` | The **next filters + routing logic**       |
+| `Mono<Void>`         | Asynchronous completion signal             |
+
+return ReactiveSecurityContextHolder.getContext()
+Retrieves the reactive security context
+This context was populated earlier by:
+oauth2ResourceServer().jwt()
+
+In JWT-based auth:
+principal IS the JWT
+Not username
+Not UserDetails
+
+return chain.filter(mutatedExchange);
+Passes request to:
+routing filters
+backend service
+Headers are now part of the request
+
+.switchIfEmpty(chain.filter(exchange));
+Why this is important:
+If:
+endpoint is /auth/login
+no JWT exists
+no authentication context
+
+Then:
+filter should not fail
+request should pass through unchanged
+This makes the filter safe for public endpoints
+
+Summary:
+Client request
+↓
+Gateway receives request
+↓
+JWT validated (Resource Server)
+↓
+SecurityContext populated
+↓
+UserContextFilter runs
+↓
+JWT extracted
+↓
+Headers injected
+↓
+Request routed to backend
+
+**  Kafka 
+Apache Kafka is a distributed event-streaming platform.
+Kafka is a system that lets services send messages (events) to each other asynchronously, reliably, and at very high scale.
+
+Why Kafka?
+In REST case:
+Service A ──HTTP──> Service B
+
+Problems:
+Service B must be up
+Service B must be fast
+Tight coupling
+Cascading failures
+
+In Kafka case:
+Service A ──event──> Kafka ──event──> Service B
+
+Benefits:
+Service A doesn’t care if Service B is down
+Messages are stored
+Consumers can process later
+Loose coupling
+
+Core Kafka concepts (must know)
+🧩 Producer
+Sends messages to Kafka
+🧩 Topic
+A named stream of events
+Example: order-created
+🧩 Partition
+Topic is split into partitions
+Enables parallel processing
+🧩 Consumer
+Reads messages from Kafka
+🧩 Consumer Group
+Multiple consumers share the load
+
+ZooKeeper helps Kafka coordinate and manage its cluster state.
+
+What Kafka needed ZooKeeper for (historically)
+
+Older Kafka versions (before 2.8) relied on ZooKeeper for:
+🧠 1. Broker coordination
+Which Kafka broker is alive?
+Which broker is leader?
+🧠 2. Leader election
+One broker is leader per partition
+ZooKeeper elected leaders
+🧠 3. Metadata storage
+Topic configs
+Partition assignments
+ISR (in-sync replicas)
+🧠 4. Failure detection
+Broker crashes
+Rebalancing
+
+So the architecture looked like:
+
+Producers / Consumers
+        ↓
+      Kafka
+        ↓
+    ZooKeeper
+
+Modern Kafka: ZooKeeper is NO LONGER REQUIRED 🎉
+This is very important.
+Kafka 2.8+ introduced KRaft mode
+KRaft = Kafka Raft metadata mode
+Kafka now manages its own metadata using the Raft consensus algorithm.
+
+KafkaTemplate?
+Spring’s high-level abstraction over Kafka Producer API
+Handles:
+serialization
+retries
+partitioning
+metadata lookup
+
+Key -> event.getOrderId()
+All events with the same orderId:
+go to the same partition
+are processed in order
+
+This is crucial for:
+consistency
+idempotency
+correct event handling
+
+event -> value (JSON)
+
+A Kafka consumer is a component that:
+Listens to a Kafka topic and reacts to events asynchronously.
+
+📦 Maven Aggregator & Common Module — Clean Mental Model
+1️.What problem this solves (big picture)
+In a microservices system:
+Multiple services need shared contracts
+
+Example: Kafka events, DTOs, enums, constants
+
+Copy-pasting classes leads to:
+deserialization issues
+version mismatch
+maintenance pain
+✅ Solution: Shared library module + Maven aggregator
+
+What is a Maven Aggregator (Parent Project)
+Simple definition
+A Maven Aggregator is a parent project that groups multiple modules and builds them together.
+Key characteristics
+Has packaging=pom
+Contains no source code
+
+Only manages:
+modules
+dependency versions
+build configuration
+
+Role of the Parent pom.xml
+The parent POM does three important things:
+1. Groups modules
+2.Centralizes versions (very important)
+
+The parent imports BOMs:
+Spring Boot BOM
+Spring Cloud BOM
+
+3.Acts as the parent for all modules
+Each child points to it.
+
+What is the Common Module (common-events)
+Purpose
+A reusable JAR that holds shared code used by multiple services.
+Typical contents:
+Kafka event classes
+Shared DTOs
+Enums
+Constants
+
+->How the JAR is made available to other modules
+Step-by-step flow
+Step 1: Parent build starts
+mvn clean install
+
+Step 2: Maven builds modules in order
+common-events → produces common-events-1.0.0.jar
+Other services build afterward
+
+Step 3: JAR is available
+In local Maven repo (~/.m2)
+On classpath of dependent services
+
+6->How services “use” the common module
+Maven side (dependency)
+
+In order-service and invoice-service:
+<dependency>
+  <groupId>com.example</groupId>
+  <artifactId>common-events</artifactId>
+  <version>1.0.0</version>
+</dependency>
+
+➡️ This pulls the JAR into the service.
+
+Java side (import)
+In code:
+import com.example.events.OrderPlacedEvent;
+➡️ The class is now available like any library class.
+
+** Apache PDFBox:
+
+To generate PDF
+
+PDF File creation:
+PDDocument
+   ↓
+PDPage
+   ↓
+PDPageContentStream
+   ↓
+Write text
+   ↓
+Close stream
+   ↓
+Save document
+   ↓
+Close document
+
+Runtime in project:
+
+generateInvoicePdf()
+  ↓
+Create PDF document
+  ↓
+Add page
+  ↓
+Load Unicode font
+  ↓
+Write title
+  ↓
+Write invoice data
+  ↓
+Close content stream
+  ↓
+Save PDF
+  ↓
+Return File
+
+** To save invoices document in AWS:
+Will be using AWS SDK, adding dependency and configuring it in yml.
+For credentials(key-id and access-id) will be using env variables to store it so SDK can take it automatically.
+
+App
+ ↓
+AWS SDK
+ ↓ (sign request)
+IAM Identity (via access key)
+ ↓ (check policy)
+Allowed?
+ ↓
+S3 executes
+
+** Make Invoice Processing Reliable
+
+Kafka Event
+   ↓
+Idempotency Check (already processed?)
+   ↓
+Process Invoice
+   ↓
+Retry (if fails)
+   ↓
+Dead Letter Queue (if still fails)
+
+1)What is idempotency?
+Processing the same event multiple times gives the same result.
+Implementaion using redis.
+
+2)Retry with Backoff
+❓ Why retries?
+Failures are often temporary.
+
+Instead of failing immediately:
+Retry 2–3 times
+Wait a bit between retries
+
+3) Dead Letter Topic (DLQ)
+❓ What is DLQ?
+A Kafka topic where failed messages go after retries are exhausted.
+
+This ensures:
+Main processing continues
+Failed messages are not lost
+Ops team can inspect & reprocess
+
+order-placed
+   ↓
+invoice-service
+   ↓
+retry (3x)
+   ↓
+order-placed-dlq
+
+
+** Understand how Spring Kafka handles retries
+Spring Kafka supports retries via:
+DefaultErrorHandler
+DeadLetterPublishingRecoverer
+
+
+

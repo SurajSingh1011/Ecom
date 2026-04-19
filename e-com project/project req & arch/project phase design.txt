@@ -1,0 +1,87 @@
+PHASE 0 — Project Bootstrap (Structure & Discipline)  (Optional as decided by project owners, we will skip here as it is a demo one)
+Goal
+Set the ground rules so the project never becomes messy.
+
+What we do
+Decide repo structure
+Naming conventions
+Port ranges
+Environment separation (dev, test)
+
+PHASE 1 — Core Infrastructure (Mandatory First)
+Goal
+Create the platform backbone that all services depend on.
+
+Services (Exact Order)
+1️.Centralized Config Server
+2️.Service Registry (Discovery Server)
+3️.API Gateway (Skeleton only)
+
+Why this order
+Config → everyone needs config
+Registry → services must find each other
+Gateway → single controlled entry point
+
+PHASE 2 — Security Foundation (Light, Not Blocking)
+Goal
+Introduce identity without slowing development.
+
+Services
+4️.Auth / Identity Service
+
+What this phase includes
+Login flow exists
+Token concept exists
+Identity can be verified
+
+What it does NOT include
+Strict access rules
+Role checks
+Rate limits
+
+PHASE 3 — Core Business Services (One by One)
+Goal
+Build business logic cleanly and independently.
+
+Services (Exact Order)
+5️.User Service
+6️.Product Service
+7️.Order Service
+8️.Invoice Service
+
+Why this order
+User → basic profile
+Product → read-heavy, caching later
+Order → core workflow
+Invoice → post-order responsibility
+
+PHASE 4 — Async & Background Processing
+Goal
+Make the system non-blocking and resilient.
+
+What we add
+Event-driven order processing
+Inventory updates
+Invoice generation triggers
+Retry handling
+
+PHASE 5 — Observability & Reliability
+Goal
+Make the system operable in production.
+
+What we add
+Distributed tracing
+Centralized logs
+Failure visibility
+Performance insight
+
+PHASE 6 — Security Hardening & Governance (Last)
+Goal
+Lock the system like production.
+
+What we enforce
+Gateway-level authentication
+Role-based access
+Rate limiting
+Circuit breakers
+Strict failure isolation

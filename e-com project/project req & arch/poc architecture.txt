@@ -1,0 +1,182 @@
+1)  Mapping Architecture Blocks → Actual Services (Names & Roles)
+
+A) ENTRY & CONTROL LAYER
+🔹 API Gateway Service
+
+Role (Business View):
+Single entry point for all clients
+Protects the platform
+Routes requests to correct internal services
+
+What it does conceptually:
+Accepts all incoming requests
+Decides where they should go
+Applies platform-wide rules (access, limits, safety)
+
+B) CORE BUSINESS SERVICES
+
+🔐 Auth / Identity Service
+
+Role:
+Recognizes who the user is
+Handles first-time onboarding
+Issues trusted access proof
+
+Owns:
+Identity verification
+Login decisions
+User authentication state
+
+Does NOT do:
+Store business profile data
+Handle orders or products
+
+🛍️ Product Service
+
+Role:
+Manages product catalog
+Maintains inventory view
+
+Owns:
+Product details
+Availability
+Inventory counts
+
+Does NOT do:
+Orders
+Payments
+Invoices
+
+
+📦 Order Service
+
+Role:
+Central owner of the order lifecycle
+Coordinates order progression
+
+Owns:
+Order creation
+Order status lifecycle
+Order history
+
+Does NOT do:
+Inventory logic
+Invoice storage
+User authentication
+
+📄 Invoice Service
+
+Role:
+Creates official invoices
+Ensures compliance & immutability
+
+Owns:
+Invoice generation
+Invoice metadata
+Invoice-to-order mapping
+
+Does NOT do:
+Order placement
+Customer interaction
+
+C) SUPPORTING / BACKGROUND SERVICES
+
+Background Processing / Messaging
+
+Role:
+Moves work that should not block customers
+Connects services asynchronously
+
+Owns:
+Reliable background task execution
+Event notifications
+
+Monitoring & Operations
+
+Role:
+Observes everything
+Helps humans understand system health
+
+Owns:
+Visibility
+Traceability
+Diagnostics
+
+D) STORAGE & DOCUMENT SERVICES
+
+Invoice Storage
+
+Role:
+Long-term secure document storage
+
+Owns:
+Invoice files
+Retention & durability
+
+Does NOT do:
+Business logic
+Invoice creation
+
+2) Data Ownership & Boundaries (CRITICAL SECTION)
+
+🔐 Auth / Identity Service — DATA OWNERSHIP
+
+Owns:
+User identity
+Authentication credentials
+Identity provider references
+
+Rules:
+No other service stores login data
+No other service validates identity on its own
+
+👤 User Service — DATA OWNERSHIP
+
+Owns:
+User profile
+Business roles
+Preferences
+
+Rules:
+Cannot authenticate users
+Cannot issue access decisions
+
+🛍️ Product Service — DATA OWNERSHIP
+
+Owns:
+Product catalog
+Inventory state
+
+Rules:
+No shared access to product database
+Order service never updates inventory directly
+
+📦 Order Service — DATA OWNERSHIP
+
+Owns:
+Orders
+Order lifecycle status
+Order history
+
+Rules:
+Single source of truth for orders
+Other services only react to order status
+
+📄 Invoice Service — DATA OWNERSHIP
+
+Owns:
+Invoice records
+Invoice generation logic
+
+Rules:
+Invoices are immutable once created
+Order service cannot modify invoices
+
+🗂️ Invoice Storage — DATA OWNERSHIP
+
+Owns:
+Physical invoice files
+
+Rules:
+Storage does not know business meaning
+Only Invoice Service can write

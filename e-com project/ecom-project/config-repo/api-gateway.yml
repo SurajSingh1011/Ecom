@@ -1,0 +1,38 @@
+spring:
+  cloud:
+    gateway:
+      routes:
+        - id: sample-client-route
+          uri: lb://sample-client-service
+          predicates:
+            - Path=/sample-client-service/**
+        - id: order-service-route
+          uri: lb://order-service
+          predicates:
+            - Path=/orders/**
+        - id: invoice-service-route
+          uri: lb://invoice-service
+          predicates:
+            - Path=/invoice/**
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: classpath:keys/public_key.pem
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    reactor.netty.http.client: DEBUG
+    
+management:
+  tracing:
+    enabled: true
+    sampling:
+      probability: 1.0
+
+  zipkin:
+    tracing:
+      endpoint: http://localhost:9411/api/v2/spans
+      
+
